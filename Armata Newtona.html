@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Armata Newtona</title>
+<meta name="claude:search" content="Polska gra edukacyjna z fizyki podobna do artyleryjskich gier z rzutem pociskiem. Gracz ustawia kąt i prędkość armaty, aby trafić w cel na Ziemi, Księżycu, Marsie i Jowiszu. Pokazuje wzory na rzut ukośny.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f5f7fb;--card:#fff;--tx:#1b2433;--mu:#5b6678;--ac:#2f6fed;--ac2:#e8f0ff;--bd:#d9e0ec;--sky:#cfe3ff;--gr:#6aa96a;--ok:#1f9d55;--bad:#d64545;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10141c;--card:#1a2130;--tx:#e8edf6;--mu:#9aa6ba;--ac:#6b9bff;--ac2:#232d45;--bd:#2e384d;--sky:#1f2d4a;--gr:#3d7a46;--ok:#4cc88a;--bad:#ff7b7b}}
+:root[data-theme="dark"]{--bg:#10141c;--card:#1a2130;--tx:#e8edf6;--mu:#9aa6ba;--ac:#6b9bff;--ac2:#232d45;--bd:#2e384d;--sky:#1f2d4a;--gr:#3d7a46;--ok:#4cc88a;--bad:#ff7b7b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:860px;margin:0 auto;padding:16px}
+h1{margin:0;font-size:clamp(24px,5vw,34px);text-align:center}
+.sub{text-align:center;color:var(--mu);margin:4px 0 14px}
+.top{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-weight:700;margin-bottom:8px}
+canvas{width:100%;height:auto;border:1px solid var(--bd);border-radius:12px;display:block;background:var(--sky)}
+.panel{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-top:12px}
+.row{display:flex;align-items:center;gap:10px;margin:6px 0}
+.row label{width:140px;font-weight:600}
+.row input{flex:1}
+.row output{width:80px;text-align:right;font-variant-numeric:tabular-nums}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:10px 20px;background:var(--ac);color:#fff;font-weight:700}
+button.sec{background:var(--ac2);color:var(--ac)}
+button:disabled{opacity:.5;cursor:default}
+#msg{min-height:52px;font-size:17px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.f{font-size:14px;color:var(--mu)}
+code{background:var(--ac2);padding:1px 6px;border-radius:6px;color:var(--tx)}
+</style>
+</head>
+<body>
+<main>
+<h1>🎯 Armata Newtona</h1>
+<p class="sub">Dobierz kąt i prędkość, aby trafić w cel. Pomijamy opór powietrza.</p>
+<div class="top"><span id="lvl"></span><span id="pl"></span><span id="st"></span></div>
+<canvas id="c" width="800" height="360"></canvas>
+<div class="panel">
+<div class="row"><label for="as">Kąt α</label><input type="range" id="as" min="5" max="85" value="45"><output id="ao">45°</output></div>
+<div class="row"><label for="vs">Prędkość v</label><input type="range" id="vs" min="5" max="50" value="30"><output id="vo">30 m/s</output></div>
+<div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap"><button id="fire">🔥 Strzał!</button><button class="sec" id="next" disabled>Następny poziom →</button><button class="sec" id="rst">Od początku</button></div>
+<div id="msg" style="margin-top:10px"></div>
+</div>
+<div class="panel f">
+<b>Przydatne wzory (rzut ukośny):</b><br>
+Zasięg: <code>R = v² · sin(2α) / g</code> · Czas lotu: <code>t = 2 · v · sin α / g</code> · Wysokość maks.: <code>H = (v · sin α)² / (2g)</code><br>
+Najdalej poleci pocisk wystrzelony pod kątem 45°. Im mniejsze <code>g</code>, tym dalszy zasięg.
+</div>
+</main>
+<script>
+var L=[
+{p:"Ziemia",g:9.81,W:200,t:150,w:null},
+{p:"Ziemia, przeszkoda",g:9.81,W:200,t:130,w:[75,28]},
+{p:"Księżyc",g:1.62,W:500,t:400,w:null},
+{p:"Mars, przeszkoda",g:3.71,W:300,t:240,w:[130,40]},
+{p:"Jowisz",g:24.8,W:100,t:80,w:null}
+];
+var cv=document.getElementById("c"),cx=cv.getContext("2d"),GY=330,X0=5;
+var lv=0,tries=0,stars=[],anim=null,trail=[],ball=null,won=false;
+var as=document.getElementById("as"),vs=document.getElementById("vs"),msg=document.getElementById("msg");
+function css(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
+function sc(){return 800/L[lv].W}
+function X(m){return m*sc()}
+function Y(m){return GY-m*sc()}
+function draw(){
+ var l=L[lv],s=sc();
+ cx.clearRect(0,0,800,360);
+ cx.fillStyle=css("--sky");cx.fillRect(0,0,800,360);
+ cx.fillStyle=css("--gr");cx.fillRect(0,GY,800,30);
+ var tw=l.W*0.09;
+ cx.fillStyle="#d64545";cx.fillRect(X(l.t-tw/2),GY-8,X(tw),8);
+ cx.fillStyle="#fff";cx.fillRect(X(l.t-tw/6),GY-8,X(tw/3),8);
+ cx.fillStyle=css("--tx");cx.font="12px system-ui";cx.textAlign="center";
+ cx.fillText("cel "+l.t+" m",X(l.t),GY+20);
+ if(l.w){cx.fillStyle="#8a8f99";cx.fillRect(X(l.w[0]),Y(l.w[1]),X(l.W*0.02),X(l.w[1]))}
+ var a=as.value*Math.PI/180;
+ cx.strokeStyle=css("--tx");cx.lineWidth=7;cx.lineCap="round";
+ cx.beginPath();cx.moveTo(X(X0),GY);cx.lineTo(X(X0)+36*Math.cos(a),GY-36*Math.sin(a));cx.stroke();
+ cx.fillStyle=css("--ac");cx.beginPath();cx.arc(X(X0),GY,10,0,6.3);cx.fill();
+ if(trail.length){cx.strokeStyle=css("--ac");cx.lineWidth=2;cx.setLineDash([5,5]);cx.beginPath();
+  trail.forEach(function(p,i){i?cx.lineTo(X(p[0]),Y(p[1])):cx.moveTo(X(p[0]),Y(p[1]))});cx.stroke();cx.setLineDash([])}
+ if(ball){cx.fillStyle="#e5484d";cx.beginPath();cx.arc(X(ball[0]),Y(ball[1]),6,0,6.3);cx.fill()}
+}
+function head(){
+ document.getElementById("lvl").textContent="Poziom "+(lv+1)+" / "+L.length;
+ document.getElementById("pl").textContent=L[lv].p+" (g = "+L[lv].g+" m/s²)";
+ document.getElementById("st").textContent="⭐ "+stars.reduce(function(a,b){return a+b},0)+" · próby: "+tries;
+}
+function load(){trail=[];ball=null;tries=0;won=false;document.getElementById("next").disabled=true;document.getElementById("fire").disabled=false;
+ msg.innerHTML="Ustaw kąt i prędkość, potem naciśnij „Strzał”.";head();draw()}
+function end(html,hit){anim=null;ball=null;msg.innerHTML=html;head();draw();
+ if(hit){won=true;document.getElementById("fire").disabled=true;document.getElementById("next").disabled=false}}
+function fire(){
+ if(anim||won)return;
+ var l=L[lv],v=+vs.value,a=as.value*Math.PI/180,g=l.g,vx=v*Math.cos(a),vy=v*Math.sin(a);
+ var tl=2*vy/g,R=vx*tl,xl=X0+R,tw=l.W*0.09,ww=l.W*0.02,t0=null;
+ tries++;trail=[];head();
+ function step(ts){
+  if(!t0)t0=ts;
+  var t=Math.min((ts-t0)/1000*2.5,tl),x=X0+vx*t,y=vy*t-g*t*t/2;
+  ball=[x,Math.max(y,0)];trail.push(ball);
+  if(l.w&&x>=l.w[0]&&x<=l.w[0]+ww&&y<=l.w[1]&&y>0){
+   end("<span class='bad'>💥 Pocisk uderzył w przeszkodę. Zwiększ kąt.</span>");return}
+  draw();
+  if(t>=tl){
+   var d=xl-l.t;
+   if(Math.abs(d)<=tw/2){
+    var s=tries===1?3:tries===2?2:1;stars[lv]=Math.max(stars[lv]||0,s);
+    end("<span class='ok'>🎉 Trafiony! Zasięg R = "+R.toFixed(1)+" m. Gwiazdki: "+"⭐".repeat(s)+"</span>",true);
+   }else{
+    end("<span class='bad'>Pudło o "+Math.abs(d).toFixed(1)+" m ("+(d<0?"za krótko":"za daleko")+"). Zasięg R = "+R.toFixed(1)+" m.</span> Spróbuj zmienić v lub α.");
+   }
+   return;
+  }
+  anim=requestAnimationFrame(step);
+ }
+ anim=requestAnimationFrame(step);
+}
+function sync(){document.getElementById("ao").textContent=as.value+"°";document.getElementById("vo").textContent=vs.value+" m/s";if(!anim)draw()}
+as.oninput=sync;vs.oninput=sync;
+document.getElementById("fire").onclick=fire;
+document.getElementById("next").onclick=function(){
+ if(lv<L.length-1){lv++;load()}
+ else{var tot=stars.reduce(function(a,b){return a+b},0);msg.innerHTML="<b>🏆 Koniec gry! Zdobyłeś "+tot+" z "+L.length*3+" gwiazdek.</b> "+(tot>=13?"Mistrz fizyki!":tot>=9?"Bardzo dobrze!":"Spróbuj poprawić wyniki.");document.getElementById("next").disabled=true}
+};
+document.getElementById("rst").onclick=function(){if(anim){cancelAnimationFrame(anim);anim=null}lv=0;stars=[];load()};
+load();
+</script>
+</body>
+</html>
